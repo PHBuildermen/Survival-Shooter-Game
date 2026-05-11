@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BROWN SURVIVAL | Battle Arena</title>
+    <style>
+        :root {
+            --primary: #8B4513;
+            --accent: #FFD700;
+            --dark: #1a1a1a;
+            --light: #f4f4f4;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: var(--dark);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: white;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .interactive { pointer-events: auto; }
+
+        /* MAIN MENU */
+        #main-menu {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle, #3d2b1f 0%, #1a1a1a 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+        }
+
+        h1 {
+            font-size: 80px;
+            margin-bottom: 10px;
+            color: var(--accent);
+            text-shadow: 4px 4px #000;
+            letter-spacing: 5px;
+        }
+
+        .play-btn {
+            padding: 20px 80px;
+            font-size: 32px;
+            background-color: var(--primary);
+            color: white;
+            border: 4px solid var(--accent);
+            border-radius: 50px;
+            cursor: pointer;
+            transition: transform 0.2s, background 0.2s;
+            font-weight: bold;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.5);
+        }
+
+        .play-btn:hover {
+            transform: scale(1.1);
+            background-color: #A0522D;
+        }
+
+        /* HUD */
+        #hud {
+            display: none;
+            padding: 20px;
+        }
+
+        .stats-box {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0,0,0,0.6);
+            padding: 15px;
+            border-left: 5px solid var(--accent);
+            border-radius: 5px;
+        }
+
+        .leaderboard {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(0,0,0,0.6);
+            padding: 15px;
+            width: 200px;
+            border-radius: 5px;
+        }
+
+        #hp-bar-container {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 300px;
+            height: 25px;
+            background: #333;
+            border: 3px solid #fff;
+            border-radius: 15px;
+            overflow: hidden;
+        }
+
+        #hp-fill {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(to right, #ff416c, #ff4b2b);
+            transition: width 0.3s;
+        }
+
+        .rank-tag {
+            color: var(--accent);
+            font-weight: bold;
+            font-size: 20px;
+        }
+
+        #game-over {
+            display: none;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            background: rgba(0,0,0,0.9);
+            padding: 40px;
+            border-radius: 20px;
+            border: 2px solid var(--accent);
+        }
+
+        canvas { display: block; }
+    </style>
+</head>
+<body>
+
+    <div id="ui-layer">
+        <!-- Main Menu -->
+        <div id="main-menu" class="interactive">
+            <h1>BROWN SURVIVAL</h1>
+            <button class="play-btn" onclick="startGame()">PLAY</button>
+            <p style="margin-top: 20px;">Move: WASD | Shoot: MOUSE CLICK</p>
+        </div>
+
+        <!-- HUD -->
+        <div id="hud">
+            <div class="stats-box">
+                <div>Time: <span id="time-val">00:00</span></div>
+                <div>Kills: <span id="kill-val">0</span></div>
+                <div class="rank-tag">Rank: <span id="rank-val">Rookie</span></div>
+            </div>
+
+            <div class="leaderboard">
+                <h3 style="margin-top:0; border-bottom:1px solid #555">Leaderboard</h3>
+                <div id="leaderboard-list"></div>
+            </div>
+
+            <div id="hp-bar-container">
+                <div id="hp-fill"></div>
+            </div>
+        </div>
+
+        <!-- Game Over -->
+        <div id="game-over" class="interactive">
+            <h2 style="color: #ff4b2b; font-size: 40px;">ELIMINATED</h2>
+            <p id="final-stats"></p>
+            <button class="play-btn" onclick="location.reload()">RESPAWN</button>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const hud = document.getElementById('hud');
+    const mainMenu = document.getElementById('main-menu');
+    const gameOverScreen = document.getElementById('game-over');
+
+    // Game Config
+    let gameActive = false;
+    let score = 0;
+    let kills = 0;
+    let startTime = 0;
+    const MAP_SIZE = 2000;
+    const players = [];
+    const bullets = [];
+    const particles = [];
+    
+    // Player Setup
+    const player = {
+        x: MAP_SIZE / 2,
+        y: MAP_SIZE / 2,
+        radius: 25,
+        color: '#8B4513',
+        speed: 5,
+        hp: 100,
+        maxHp: 100,
+        angle: 0,
+        id: 'You',
+        isBot: false,
+        rank: 'Rookie'
+    };
+
+    const keys = {};
+    const mouse = { x: 0, y: 0 };
+
+    // Ranking Logic
+    const ranks = ["Rookie", "Bronze", "Silver", "Gold", "Platinum", "Diamond", "Elite", "Master", "Legend", "Champion"];
+    
+    function getRank(kills, timeSec) {
+        let index = Math.floor(kills / 3) + Math.floor(timeSec / 60);
+        return ranks[Math.min(index, ranks.length - 1)];
+    }
+
+    // Input Listeners
+    window.addEventListener('keydown', e => keys[e.code] = true);
+    window.addEventListener('keyup', e => keys[e.code] = false);
+    window.addEventListener('mousemove', e => {
+        mouse.x = e.clientX;
+        mouse.y = e.clientY;
+    });
+    window.addEventListener('mousedown', () => {
+        if(gameActive) shoot(player);
+    });
+
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    function shoot(entity) {
+        const angle = entity.isBot ? entity.angle : Math.atan2(mouse.y - canvas.height/2, mouse.x - canvas.width/2);
+        bullets.push({
+            x: entity.x + Math.cos(angle) * 30,
+            y: entity.y + Math.sin(angle) * 30,
+            vx: Math.cos(angle) * 15,
+            vy: Math.sin(angle) * 15,
+            owner: entity.id,
+            damage: 15
+        });
+    }
+
+    function spawnBot() {
+        const names = ["Shadow", "Killer", "Pro_Player", "Bot_99", "Survivor", "Apex", "Hunter"];
+        players.push({
+            id: names[Math.floor(Math.random() * names.length)] + "_" + Math.floor(Math.random()*100),
+            x: Math.random() * MAP_SIZE,
+            y: Math.random() * MAP_SIZE,
+            radius: 25,
+            color: '#8B4513',
+            speed: 3 + Math.random() * 2,
+            hp: 100,
+            maxHp: 100,
+            angle: Math.random() * Math.PI * 2,
+            isBot: true,
+            lastShot: 0,
+            rank: 'Rookie'
+        });
+    }
+
+    function startGame() {
+        mainMenu.style.display = 'none';
+        hud.style.display = 'block';
+        gameActive = true;
+        startTime = Date.now();
+        players.push(player);
+        for(let i=0; i<15; i++) spawnBot();
+        requestAnimationFrame(gameLoop);
+    }
+
+    function update() {
+        if(!gameActive) return;
+
+        // Player Movement
+        if (keys['KeyW'] && player.y > 0) player.y -= player.speed;
+        if (keys['KeyS'] && player.y < MAP_SIZE) player.y += player.speed;
+        if (keys['KeyA'] && player.x > 0) player.x -= player.speed;
+        if (keys['KeyD'] && player.x < MAP_SIZE) player.x += player.speed;
+
+        // Update Rank & Stats
+        const timeElapsed = Math.floor((Date.now() - startTime) / 1000);
+        player.rank = getRank(kills, timeElapsed);
+        document.getElementById('time-val').innerText = `${Math.floor(timeElapsed/60)}:${(timeElapsed%60).toString().padStart(2,'0')}`;
+        document.getElementById('kill-val').innerText = kills;
+        document.getElementById('rank-val').innerText = player.rank;
+        document.getElementById('hp-fill').style.width = `${(player.hp / player.maxHp) * 100}%`;
+
+        // Bot AI
+        players.forEach(p => {
+            if(!p.isBot) return;
+            
+            // Move bot
+            p.x += Math.cos(p.angle) * p.speed;
+            p.y += Math.sin(p.angle) * p.speed;
+
+            // Simple wall bounce
+            if(p.x < 0 || p.x > MAP_SIZE) p.angle = Math.PI - p.angle;
+            if(p.y < 0 || p.y > MAP_SIZE) p.angle = -p.angle;
+
+            // Attack logic
+            const dist = Math.hypot(player.x - p.x, player.y - p.y);
+            if(dist < 400) {
+                p.angle = Math.atan2(player.y - p.y, player.x - p.x);
+                if(Date.now() - p.lastShot > 1000) {
+                    shoot(p);
+                    p.lastShot = Date.now();
+                }
+            } else if (Math.random() < 0.01) {
+                p.angle += (Math.random() - 0.5);
+            }
+        });
+
+        // Bullets
+        bullets.forEach((b, index) => {
+            b.x += b.vx;
+            b.y += b.vy;
+
+            // Collision check
+            players.forEach(p => {
+                if(b.owner !== p.id) {
+                    const dist = Math.hypot(p.x - b.x, p.y - b.y);
+                    if(dist < p.radius) {
+                        p.hp -= b.damage;
+                        bullets.splice(index, 1);
+                        if(p.hp <= 0) handleDeath(p, b.owner);
+                    }
+                }
+            });
+
+            if(b.x < 0 || b.x > MAP_SIZE || b.y < 0 || b.y > MAP_SIZE) bullets.splice(index, 1);
+        });
+
+        updateLeaderboard();
+    }
+
+    function handleDeath(victim, killerId) {
+        if(victim.id === 'You') {
+            gameActive = false;
+            gameOverScreen.style.display = 'block';
+            document.getElementById('final-stats').innerText = `Kills: ${kills} | Rank: ${player.rank}`;
+        } else {
+            const idx = players.indexOf(victim);
+            if(idx > -1) players.splice(idx, 1);
+            if(killerId === 'You') kills++;
+            setTimeout(spawnBot, 3000); // Respawn bot
+        }
+    }
+
+    function updateLeaderboard() {
+        const sorted = [...players].sort((a,b) => b.hp - a.hp).slice(0, 5);
+        let html = '';
+        sorted.forEach((p, i) => {
+            html += `<div style="font-size:14px; margin-bottom:5px;">${i+1}. ${p.id} - ${p.rank}</div>`;
+        });
+        document.getElementById('leaderboard-list').innerHTML = html;
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        const camX = canvas.width/2 - player.x;
+        const camY = canvas.height/2 - player.y;
+
+        ctx.save();
+        ctx.translate(camX, camY);
+
+        // Draw Map Grid
+        ctx.strokeStyle = '#333';
+        ctx.lineWidth = 2;
+        for(let x=0; x<=MAP_SIZE; x+=100) {
+            ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, MAP_SIZE); ctx.stroke();
+        }
+        for(let y=0; y<=MAP_SIZE; y+=100) {
+            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(MAP_SIZE, y); ctx.stroke();
+        }
+
+        // Draw Players
+        players.forEach(p => {
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            
+            // Body
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(0, 0, p.radius, 0, Math.PI*2);
+            ctx.fill();
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            // Eye (points to movement/mouse)
+            const angle = p.isBot ? p.angle : Math.atan2(mouse.y - canvas.height/2, mouse.x - canvas.width/2);
+            ctx.rotate(angle);
+            ctx.fillStyle = 'white';
+            ctx.beginPath();
+            ctx.arc(12, 0, 8, 0, Math.PI*2);
+            ctx.fill();
+            ctx.fillStyle = 'black';
+            ctx.beginPath();
+            ctx.arc(16, 0, 4, 0, Math.PI*2);
+            ctx.fill();
+
+            // Gun
+            ctx.fillStyle = '#333';
+            ctx.fillRect(15, 5, 20, 8);
+            
+            ctx.restore();
+
+            // Name & HP above player
+            ctx.fillStyle = 'white';
+            ctx.textAlign = 'center';
+            ctx.font = 'bold 14px Arial';
+            ctx.fillText(p.id, p.x, p.y - 40);
+        });
+
+        // Draw Bullets
+        bullets.forEach(b => {
+            ctx.fillStyle = 'yellow';
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, 4, 0, Math.PI*2);
+            ctx.fill();
+        });
+
+        ctx.restore();
+    }
+
+    function gameLoop() {
+        update();
+        draw();
+        if(gameActive) requestAnimationFrame(gameLoop);
+    }
+</script>
+</body>
+</html>
